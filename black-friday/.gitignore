@@ -11,3 +11,9 @@ pain/vo/*_take*.wav
 pain/vo/rec/rec16k.wav
 story/out/
 offer/src/*.mp4
+greenfriday/ov/
+greenfriday/out/
+greenfriday/seg*.mp4
+greenfriday/montage.mp4
+greenfriday/gf_silent.mp4
+greenfriday/clips/
