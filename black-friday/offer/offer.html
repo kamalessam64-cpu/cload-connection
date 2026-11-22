@@ -25,27 +25,27 @@ el('stripes');
 if(fmt==='post'){
  // hero: the box (rig + X7 banner), slanted frame with lime offset
  el('abs','',{left:'60px',top:'190px',width:'960px',height:'560px',background:'var(--g)',transform:'translate(18px,18px)',clipPath:'polygon(5% 0,100% 0,95% 100%,0 100%)'});
- el('photo','<img src="src/box_rig.jpg">',{left:'60px',top:'190px',width:'960px',height:'560px',clipPath:'polygon(5% 0,100% 0,95% 100%,0 100%)'});
- el('cap','THE X7 BOX',{left:'110px',top:'205px',color:'#fff',textShadow:'0 1px 4px #000'});
+ el('photo','<img src="src/box_crowd.jpg">',{left:'60px',top:'190px',width:'960px',height:'560px',clipPath:'polygon(5% 0,100% 0,95% 100%,0 100%)'});
+ el('cap','X7PLUS · GIZA',{left:'110px',top:'205px',color:'#fff',textShadow:'0 1px 4px #000'});
  // athlete inset
- el('abs','',{left:'60px',top:'610px',width:'250px',height:'330px',background:'var(--ink)',border:'8px solid #fff',transform:'rotate(-4deg)',overflow:'hidden'}).innerHTML='<img src="src/athlete_press.jpg" style="width:100%;height:100%;object-fit:cover;object-position:50% 30%">';
+ el('abs','',{left:'60px',top:'610px',width:'250px',height:'330px',background:'var(--ink)',border:'8px solid #fff',transform:'rotate(-4deg)',overflow:'hidden'}).innerHTML='<img src="src/athlete_pullup.jpg" style="width:100%;height:100%;object-fit:cover;object-position:50% 30%">';
  const b=el('badge','<img src="../assets/logo-white.png">',{left:'60px',top:'40px',width:'130px',height:'130px',borderWidth:'6px'});
  el('bf','<span style="color:#5a9e12">GREEN</span> FRIDAY',{right:'60px',top:'70px',fontSize:'54px'});
- el('ar','مكانك جاهز… ومستنيك',{top:'800px',fontSize:'60px',color:'#fff',paddingLeft:'300px'});
- el('ar','خصم <span style="color:var(--g)">٣٠٪</span>',{top:'880px',fontSize:'190px',paddingLeft:'300px'});
- el('btn','ابعتلنا دلوقتي 📩',{left:'340px',right:'60px',top:'1140px',height:'130px',fontSize:'64px'});
+ el('ar','YOUR SPOT IS READY.',{top:'800px',fontSize:'62px',color:'#fff',paddingLeft:'300px',fontStyle:'italic',direction:'ltr'});
+ el('ar','<span style="color:var(--g)">30%</span> OFF',{top:'880px',fontSize:'190px',paddingLeft:'300px',fontStyle:'italic',letterSpacing:'-6px',direction:'ltr'});
+ el('btn','DM US NOW 📩',{left:'340px',right:'60px',top:'1140px',height:'130px',fontSize:'64px',fontStyle:'italic',direction:'ltr'});
  el('cap','X7PLUS · ATHLETES PERFORMANCE',{left:'60px',bottom:'30px'});
 }else{
  // story: offer type on top, the box as the hero photo, athlete as a small tilted print
  el('badge','<img src="../assets/logo-white.png">',{left:'60px',top:'250px',width:'150px',height:'150px',borderWidth:'7px'});
  el('bf','<span style="color:#5a9e12">GREEN</span> FRIDAY',{right:'60px',top:'290px',fontSize:'60px'});
- el('ar','خصم <span style="color:var(--g)">٣٠٪</span>',{top:'440px',fontSize:'230px'});
+ el('ar','<span style="color:var(--g)">30%</span> OFF',{top:'440px',fontSize:'230px',fontStyle:'italic',letterSpacing:'-8px',direction:'ltr'});
  el('abs','',{left:'80px',top:'800px',width:'920px',height:'520px',background:'var(--g)',transform:'translate(16px,16px)',clipPath:'polygon(5% 0,100% 0,95% 100%,0 100%)'});
- el('photo','<img src="src/box_rig.jpg">',{left:'80px',top:'800px',width:'920px',height:'520px',clipPath:'polygon(5% 0,100% 0,95% 100%,0 100%)'});
- el('cap','THE X7 BOX',{left:'130px',top:'815px',color:'#fff',textShadow:'0 1px 4px #000'});
- el('abs','',{left:'60px',top:'1210px',width:'270px',height:'360px',background:'var(--ink)',border:'8px solid #fff',transform:'rotate(-4deg)',overflow:'hidden'}).innerHTML='<img src="src/athlete_press.jpg" style="width:100%;height:100%;object-fit:cover;object-position:50% 30%">';
- el('ar','مكانك جاهز…<br>ومستنيك',{top:'1380px',fontSize:'76px',paddingLeft:'330px',lineHeight:'1.25'});
- el('btn','ابعتلنا دلوقتي 📩',{left:'140px',right:'140px',top:'1660px',height:'130px',fontSize:'64px'});
+ el('photo','<img src="src/box_crowd.jpg">',{left:'80px',top:'800px',width:'920px',height:'520px',clipPath:'polygon(5% 0,100% 0,95% 100%,0 100%)'});
+ el('cap','X7PLUS · GIZA',{left:'130px',top:'815px',color:'#fff',textShadow:'0 1px 4px #000'});
+ el('abs','',{left:'60px',top:'1210px',width:'270px',height:'360px',background:'var(--ink)',border:'8px solid #fff',transform:'rotate(-4deg)',overflow:'hidden'}).innerHTML='<img src="src/athlete_pullup.jpg" style="width:100%;height:100%;object-fit:cover;object-position:50% 30%">';
+ el('ar','YOUR SPOT<br>IS READY.',{top:'1380px',fontSize:'80px',paddingLeft:'330px',lineHeight:'1.15',fontStyle:'italic',direction:'ltr'});
+ el('btn','DM US NOW 📩',{left:'140px',right:'140px',top:'1660px',height:'130px',fontSize:'64px',fontStyle:'italic',direction:'ltr'});
 }
 // seeded film grain
 const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d'),im=g.createImageData(256,256);let s=7;
