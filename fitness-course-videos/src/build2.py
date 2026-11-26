@@ -64,8 +64,8 @@ ul.pts li:before{content:'';position:absolute;left:0;top:15px;width:22px;height:
 .step b{font-size:32px;display:block;line-height:1.1}
 .step span{font-size:23px;color:#5A6878}
 .fun{display:grid;gap:14px}
-.fbar{height:88px;border-radius:10px;background:#1F5FAD;color:#fff;display:flex;align-items:center;justify-content:space-between;padding:0 26px;font-size:30px;font-weight:700;margin:0 auto}
-.fbar i{font-style:normal;font-family:'JetBrains Mono',monospace;font-size:22px;opacity:.85;font-weight:500}
+.fbar{white-space:nowrap;height:88px;border-radius:10px;background:#1F5FAD;color:#fff;display:flex;align-items:center;justify-content:space-between;padding:0 26px;font-size:30px;font-weight:700;margin:0 auto}
+.fbar i{font-style:normal;font-family:'JetBrains Mono',monospace;font-size:20px;opacity:.85;font-weight:500}
 .frow{display:grid;grid-template-columns:200px 1fr;gap:20px;align-items:center;padding:18px 0;border-bottom:1px solid #E5EAF0}
 .frow .k{font-family:'Barlow Condensed';font-size:40px;font-weight:700;color:#C8502A;text-transform:uppercase}
 .frow .v{font-family:'JetBrains Mono',monospace;font-size:29px}
@@ -105,8 +105,8 @@ def vis_html(kind, data, frac):
     if kind == "funnel":
         n = len(data); top = data[0][1]; out = []
         for i, (l, v) in enumerate(data):
-            conv = "" if i == 0 else f"<i>{round(100*v/data[i-1][1])}% of previous</i>"
-            out.append(f"<div class='fbar{on(i,n)}' style='width:{40+60*v/top:.0f}%'><span>{e(l)} · {v}</span>{conv}</div>")
+            conv = "" if i == 0 else f"<i>{round(100*v/data[i-1][1])}%</i>"
+            out.append(f"<div class='fbar{on(i,n)}' style='width:{62+38*v/top:.0f}%'><span>{e(l)} · {v}</span>{conv}</div>")
         return "<div class='fun'>" + "".join(out) + "</div><div style='font-size:22px;color:#5A6878;text-align:center'>Example month</div>"
     if kind == "formula":
         n = len(data)
