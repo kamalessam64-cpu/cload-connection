@@ -4,6 +4,9 @@
  */
 export async function register() {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
+  // Cloudflare Workers keep no timers between requests: there a Cron Trigger calls /api/cron/backup instead
+  const { onWorkers } = await import("./lib/runtime");
+  if (onWorkers()) return;
   const { warnAboutStorage } = await import("./lib/storage-health");
   warnAboutStorage();
   const { backupIfDue } = await import("./lib/backup");

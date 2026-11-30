@@ -32,6 +32,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
               <nav className="flex flex-wrap items-center gap-6 text-[14px]">
                 <Link href="/admin" className="text-white/80 hover:text-white">Courses</Link>
                 <Link href="/admin/content" className="text-white/80 hover:text-white" data-nav-content>Content</Link>
+                <Link href="/admin/site-map" className="text-white/80 hover:text-white" data-nav-site-map>Site map</Link>
                 <Link href="/admin/requests" className="text-white/80 hover:text-white" data-nav-requests>Requests<Count n={requests} /></Link>
                 <Link href="/admin/reviews" className="text-white/80 hover:text-white" data-nav-reviews>Reviews<Count n={reviews} /></Link>
                 <Link href="/admin/inbox" className="text-white/80 hover:text-white" data-nav-inbox>Inbox<Count n={inbox} /></Link>

@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useFocusFirstError } from "@/lib/use-focus-first-error";
+import { shrinkFormImages } from "@/lib/shrink-image";
 import { useRouter } from "next/navigation";
 import { Camera, Lock } from "lucide-react";
 import { MEASUREMENTS, POSES, type CheckinData, type Pose } from "@/lib/checkins";
@@ -35,7 +36,7 @@ export function CheckinForm({ initial, last, hasPhotos, copy }: { initial?: Chec
     setPending(true);
     setSent(false);
     try {
-      const res = await fetch("/api/checkins", { method: "POST", body: new FormData(form) });
+      const res = await fetch("/api/checkins", { method: "POST", body: await shrinkFormImages(new FormData(form)) });
       const j = (await res.json()) as { ok: boolean; errors?: string[] };
       setErrors(j.ok ? [] : (j.errors ?? ["fix"]));
       if (j.ok) {

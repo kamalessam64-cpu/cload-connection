@@ -11,6 +11,9 @@ const dev = process.env.NODE_ENV !== "production";
  * (uploaded files may come from the R2 bucket by signed link); embedded players only from the
  * privacy-enhanced YouTube and Vimeo hosts; nothing may frame the site.
  */
+// admin uploads go straight from the browser to the private R2 bucket (big videos cannot pass through Workers)
+const r2Origin = process.env.R2_ENDPOINT ? new URL(process.env.R2_ENDPOINT).origin : "https://*.r2.cloudflarestorage.com";
+
 const csp = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline'${dev ? " 'unsafe-eval'" : ""}`,
@@ -18,7 +21,7 @@ const csp = [
   "img-src 'self' data: blob: https:",
   "media-src 'self' blob: https:",
   "font-src 'self' data:",
-  `connect-src 'self'${dev ? " ws: http://localhost:*" : ""}`,
+  `connect-src 'self' ${r2Origin}${dev ? " ws: http://localhost:*" : ""}`,
   "frame-src https://www.youtube-nocookie.com https://player.vimeo.com",
   "frame-ancestors 'none'",
   "object-src 'none'",
@@ -55,3 +58,8 @@ const nextConfig: NextConfig = {
 };
 
 export default withNextIntl(nextConfig);
+
+// lets `next dev` read the Cloudflare settings and secrets (wrangler.jsonc, .dev.vars) the way the live site does
+if (process.env.NODE_ENV === "development" && process.env.PEAK_CF_DEV === "1") {
+  import("@opennextjs/cloudflare").then((m) => m.initOpenNextCloudflareForDev());
+}

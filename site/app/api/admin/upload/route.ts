@@ -3,35 +3,37 @@ import { extname } from "node:path";
 import { getCurrentUser } from "@/lib/auth";
 import { createMedia } from "@/lib/repo";
 import { files } from "@/lib/storage";
+import { UPLOAD_KINDS, cleanFileName, isUploadKind } from "@/lib/upload-kinds";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-const KINDS = {
-  video: { mime: /^video\//, maxMb: Number(process.env.MAX_VIDEO_MB ?? 4096) },
-  image: { mime: /^image\//, maxMb: 20 },
-  file: { mime: /^(application|text|image)\//, maxMb: 200 },
-} as const;
 
 /** Streams one file to storage. Body is the raw file; the name travels in the x-filename header. */
 export async function PUT(req: Request) {
   const user = await getCurrentUser();
   if (!user || user.role !== "admin") return Response.json({ error: "Not allowed" }, { status: 403 });
 
-  const url = new URL(req.url);
-  const kind = url.searchParams.get("kind") as keyof typeof KINDS | null;
-  if (!kind || !(kind in KINDS)) return Response.json({ error: "Unknown kind" }, { status: 400 });
+  const kind = new URL(req.url).searchParams.get("kind");
+  if (!isUploadKind(kind)) return Response.json({ error: "Unknown kind" }, { status: 400 });
 
-  const name = decodeURIComponent(req.headers.get("x-filename") ?? "upload").slice(0, 200);
-  const mime = (req.headers.get("content-type") ?? "application/octet-stream").split(";")[0].trim();
-  if (!KINDS[kind].mime.test(mime)) return Response.json({ error: `A ${kind} file is expected` }, { status: 415 });
+  let raw = "upload";
+  try {
+    raw = decodeURIComponent(req.headers.get("x-filename") ?? "upload");
+  } catch {}
+  const name = cleanFileName(raw);
+  const mime = (req.headers.get("content-type") ?? "application/octet-stream").split(";")[0].trim().toLowerCase();
+  if (!UPLOAD_KINDS[kind].mime.test(mime)) return Response.json({ error: `A ${kind} file is expected` }, { status: 415 });
   if (!req.body) return Response.json({ error: "Empty body" }, { status: 400 });
+  const maxBytes = UPLOAD_KINDS[kind].maxMb * 1024 * 1024;
+  const declared = Number(req.headers.get("content-length") ?? NaN);
+  if (declared > maxBytes) return Response.json({ error: "File is too large" }, { status: 413 });
 
   try {
     const { key, size } = await files().put(Readable.fromWeb(req.body as never), {
       ext: extname(name),
       contentType: mime,
-      maxBytes: KINDS[kind].maxMb * 1024 * 1024,
+      maxBytes,
+      length: Number.isFinite(declared) && declared > 0 ? declared : undefined,
     });
     const media = await createMedia({ kind, originalName: name, mime, size, storageKey: key, createdBy: user.id });
     return Response.json({ id: media.id, name, size, kind });

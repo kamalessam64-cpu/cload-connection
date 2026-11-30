@@ -30,30 +30,50 @@ export function UploadField({
   const [drag, setDrag] = useState(false);
   const input = useRef<HTMLInputElement>(null);
 
-  function upload(file: File) {
+  function send(method: string, url: string, file: File, headers: Record<string, string>): Promise<{ status: number; text: string }> {
+    return new Promise((done, fail) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open(method, url);
+      for (const [k, v] of Object.entries(headers)) xhr.setRequestHeader(k, v);
+      xhr.upload.onprogress = (e) => e.lengthComputable && setPct(Math.round((e.loaded / e.total) * 100));
+      xhr.onload = () => done({ status: xhr.status, text: xhr.responseText });
+      xhr.onerror = () => fail(new Error("network"));
+      xhr.send(file);
+    });
+  }
+
+  /**
+   * Asks the site for a direct upload link first (files then go straight to storage, so big videos work on
+   * Cloudflare); without one, the file goes through the site as before.
+   */
+  async function upload(file: File) {
     onFile?.(file);
     setError(null);
     setPct(0);
-    const xhr = new XMLHttpRequest();
-    xhr.open("PUT", `/api/admin/upload?kind=${kind}`);
-    xhr.setRequestHeader("x-filename", encodeURIComponent(file.name));
-    xhr.setRequestHeader("content-type", file.type || "application/octet-stream");
-    xhr.upload.onprogress = (e) => e.lengthComputable && setPct(Math.round((e.loaded / e.total) * 100));
-    xhr.onload = () => {
-      setPct(null);
-      try {
-        const json = JSON.parse(xhr.responseText) as { id?: number; name?: string; error?: string };
-        if (xhr.status === 200 && json.id) setMedia({ id: json.id, name: json.name ?? file.name });
-        else setError(json.error ?? "Upload failed");
-      } catch {
-        setError("Upload failed");
+    const type = file.type || "application/octet-stream";
+    try {
+      const plan = (await (
+        await fetch("/api/admin/upload/direct", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind, name: file.name, type, size: file.size }) })
+      ).json()) as { direct?: boolean; url?: string; key?: string; error?: string };
+      let json: { id?: number; name?: string; error?: string };
+      if (plan.error) json = plan;
+      else if (plan.direct && plan.url && plan.key) {
+        const put = await send("PUT", plan.url, file, { "content-type": type });
+        if (put.status < 200 || put.status >= 300) throw new Error("storage");
+        json = await (
+          await fetch("/api/admin/upload/complete", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind, key: plan.key, name: file.name, type }) })
+        ).json();
+      } else {
+        const res = await send("PUT", `/api/admin/upload?kind=${kind}`, file, { "x-filename": encodeURIComponent(file.name), "content-type": type });
+        json = JSON.parse(res.text);
       }
-    };
-    xhr.onerror = () => {
-      setPct(null);
+      if (json.id) setMedia({ id: json.id, name: json.name ?? file.name });
+      else setError(json.error ?? "Upload failed");
+    } catch {
       setError("Upload failed. Check your connection and try again.");
-    };
-    xhr.send(file);
+    } finally {
+      setPct(null);
+    }
   }
 
   return (

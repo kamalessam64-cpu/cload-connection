@@ -25,7 +25,7 @@ export function CourseForm({ action, course, submitLabel }: { action: Action; co
       </div>
 
       <div className="grid gap-5 md:grid-cols-3">
-        <Label>Slug (web address)<Input name="slug" defaultValue={course?.slug} required pattern="[a-z0-9-]+" placeholder="my-new-course" /></Label>
+        <Label>Slug (web address)<Input name="slug" defaultValue={course?.slug} required pattern="[a-z0-9\-]+" placeholder="my-new-course" /></Label>
         <Label>Type<Select name="kind" defaultValue={course?.kind ?? "workshop"}><option value="workshop">Workshop</option><option value="series">Series</option></Select></Label>
         <Label>Price (EGP, empty for none)<Input name="priceEgp" type="number" min={0} defaultValue={course?.priceEgp ?? ""} /></Label>
         <Label>Discount % (1 to 99, empty for none)<Input name="discountPercent" type="number" min={1} max={99} defaultValue={course?.discountPercent ?? ""} data-discount /></Label>

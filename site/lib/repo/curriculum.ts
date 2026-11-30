@@ -166,3 +166,14 @@ async function renumberLessons(moduleId: number, dir: -1 | 1, id: number, neighb
   const d = await db();
   await d.batch(rows.map((rid, i) => ({ sql: "UPDATE lessons SET position = ? WHERE id = ?", args: [i + 1, rid] })), "write");
 }
+
+/** dir -1 moves the module up, +1 moves it down, inside its course. */
+export async function moveModule(courseId: number, id: number, dir: -1 | 1) {
+  const ids = (await run("SELECT id FROM modules WHERE course_id = ? ORDER BY position, id", [courseId])).rows.map((r) => Number(r.id));
+  const i = ids.indexOf(id);
+  const j = i + dir;
+  if (i < 0 || j < 0 || j >= ids.length) return;
+  [ids[i], ids[j]] = [ids[j], ids[i]];
+  const d = await db();
+  await d.batch(ids.map((mid, k) => ({ sql: "UPDATE modules SET position = ? WHERE id = ?", args: [k + 1, mid] })), "write");
+}

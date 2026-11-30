@@ -8,7 +8,8 @@ test("every collection seeds from the current site content", () => {
   expect(defaultItems("team").map((t) => t.id)).toEqual(["kamal"]);
   expect(defaultItems("work").length).toBeGreaterThanOrEqual(5);
   expect(defaultItems("references").map((r) => r.id)).toEqual(["nasm", "nsca"]);
-  expect(Object.keys(COLLECTIONS).sort()).toEqual(["articles", "branchPages", "branches", "events", "faq", "jobs", "packages", "partners", "photos", "references", "science", "team", "testimonials", "work"]);
+  expect(Object.keys(COLLECTIONS).sort()).toEqual(["articles", "branchPages", "branches", "events", "faq", "jobs", "links", "packages", "partners", "photos", "references", "science", "team", "testimonials", "work"]);
+  expect(defaultItems("links")).toEqual([{ id: "instagram", platform: "instagram", label: "@peakperformers.co", url: "https://www.instagram.com/peakperformers.co/" }]);
 });
 
 test("sanitizing cleans every field type and drops items without their required fields", () => {

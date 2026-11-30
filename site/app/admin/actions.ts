@@ -17,9 +17,10 @@ import { redirect } from "next/navigation";
 import { endSession, requireAdmin, startSession } from "@/lib/auth";
 import { attemptLogin } from "@/lib/login";
 import { parseExam } from "@/lib/exam";
+import { sanitizePlan } from "@/lib/course-import";
 import type { CourseFormat } from "@/content/courses";
 import {
-  addLesson, addModule, createCourse, deleteCourse, deleteLesson, deleteModule, grantAccess, moveLesson,
+  addLesson, addModule, moveModule, createCourse, deleteCourse, deleteLesson, deleteModule, grantAccess, moveLesson,
   revokeAccess, setPublished, updateCourse, updateLesson, updateModule, type LessonInput, type LessonType,
   decideSeatRequest, setInquiryHandled, finishReview,
 } from "@/lib/repo";
@@ -182,6 +183,44 @@ export async function moveLessonAction(courseId: number, lessonId: number, dir: 
   await requireAdmin();
   await moveLesson(lessonId, dir);
   revalidatePath(`/admin/courses/${courseId}`);
+}
+
+export async function moveModuleAction(courseId: number, moduleId: number, dir: -1 | 1) {
+  await requireAdmin();
+  await moveModule(courseId, moduleId, dir);
+  revalidatePath(`/admin/courses/${courseId}`);
+}
+
+export type ImportState = { ok?: boolean; error?: string; modules?: number; lessons?: number };
+
+/**
+ * Adds the modules and lessons found in an uploaded course file (split in the admin's browser, checked again
+ * here). They are added after the existing curriculum as reading lessons, so nothing already there changes.
+ * With "both languages", the same text fills Arabic and English until a translation is written.
+ */
+export async function importCurriculumAction(courseId: number, _prev: ImportState, form: FormData): Promise<ImportState> {
+  await requireAdmin();
+  let plan: unknown;
+  try {
+    plan = JSON.parse(String(form.get("plan") ?? ""));
+  } catch {
+    return { error: "The split could not be read. Please choose the file again." };
+  }
+  const modules = sanitizePlan(plan);
+  if (!modules) return { error: "Nothing to add, or the file is too big (at most 60 modules and 600 lessons at a time)." };
+  const lang = s(form, "language") === "ar" ? "ar" : "en";
+  const both = Boolean(form.get("both"));
+  const pick = (text: string, side: "ar" | "en") => (side === lang || both ? text : "");
+  let lessons = 0;
+  for (const m of modules) {
+    const { id } = await addModule(courseId, { titleEn: m.title, titleAr: m.title });
+    for (const l of m.lessons) {
+      await addLesson(id, { type: "article", titleEn: l.title, titleAr: l.title, bodyEn: pick(l.body, "en"), bodyAr: pick(l.body, "ar"), required: true, freePreview: false });
+      lessons++;
+    }
+  }
+  revalidatePath(`/admin/courses/${courseId}`);
+  return { ok: true, modules: modules.length, lessons };
 }
 
 export async function grantAccessAction(userId: number, courseId: number) {

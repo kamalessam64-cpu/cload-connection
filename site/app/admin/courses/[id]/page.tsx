@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { ClipboardCheck, ArrowDown, ArrowUp, FileText, Paperclip, PlayCircle, Trash2 } from "lucide-react";
 import { CourseForm } from "@/components/admin/CourseForm";
 import { LessonForm } from "@/components/admin/LessonForm";
+import { CourseImporter } from "@/components/admin/CourseImporter";
 import { SubmitButton } from "@/components/admin/SubmitButton";
 import { Badge } from "@/components/ui/badge";
 import { Input, Label, Textarea } from "@/components/ui/input";
@@ -10,7 +11,7 @@ import { requireAdmin } from "@/lib/auth";
 import { getCourseById, getCurriculum, getMedia } from "@/lib/repo";
 import {
   addModuleAction, deleteCourseAction, deleteLessonAction, deleteModuleAction, moveLessonAction, saveLessonAction,
-  setPublishedAction, updateCourseAction, updateModuleAction,
+  setPublishedAction, updateCourseAction, updateModuleAction, importCurriculumAction, moveModuleAction,
 } from "../../actions";
 
 const ICON = { video: PlayCircle, article: FileText, file: Paperclip, exam: ClipboardCheck } as const;
@@ -49,6 +50,14 @@ export default async function EditCoursePage({ params }: { params: Promise<{ id:
       </section>
 
       <section>
+        <h2 className="text-[26px]">Upload course material</h2>
+        <p className="mb-6 mt-2 max-w-[680px] text-[14px] text-ash">
+          Upload the course as one Word file. The site finds its sections and splits them into modules and lessons; you check the split, then add it in one step.
+        </p>
+        <CourseImporter courseTitle={course.title.en} action={importCurriculumAction.bind(null, course.id)} />
+      </section>
+
+      <section>
         <h2 className="mb-6 text-[26px]">Curriculum</h2>
         <div className="grid gap-8">
           {curriculum.map((m) => (
@@ -61,6 +70,8 @@ export default async function EditCoursePage({ params }: { params: Promise<{ id:
                   <Label className="min-w-[200px] basis-full">وصف قصير يظهر في محتوى الكورس (عربي)<Textarea name="descriptionAr" defaultValue={m.description.ar} className="min-h-[80px]" dir="rtl" /></Label>
                   <SubmitButton variant="outline" size="sm">Save module</SubmitButton>
                 </form>
+                <form action={moveModuleAction.bind(null, course.id, m.id, -1)}><SubmitButton variant="ghost" size="sm" aria-label="Move module up" pendingText="…"><ArrowUp className="h-4 w-4" /></SubmitButton></form>
+                <form action={moveModuleAction.bind(null, course.id, m.id, 1)}><SubmitButton variant="ghost" size="sm" aria-label="Move module down" pendingText="…"><ArrowDown className="h-4 w-4" /></SubmitButton></form>
                 <form action={deleteModuleAction.bind(null, course.id, m.id)}>
                   <SubmitButton variant="danger" size="sm" pendingText="Deleting"><Trash2 className="h-4 w-4" aria-hidden="true" />Delete module</SubmitButton>
                 </form>

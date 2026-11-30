@@ -1,4 +1,4 @@
-import { branches as seedBranches } from "@/content/branches";
+import { INSTAGRAM_URL, branches as seedBranches } from "@/content/branches";
 import { referenceOrgs as seedReferences } from "@/content/references";
 import { science as seedScience } from "@/content/science";
 import { team as seedTeam } from "@/content/team";
@@ -38,6 +38,8 @@ export type CollectionSpec = {
   labelField: string;
   fields: FieldSpec[];
 };
+
+export const SOCIAL_PLATFORMS = ["instagram", "whatsapp", "facebook", "tiktok", "youtube", "linkedin", "website"] as const;
 
 export const PHOTO_PAGES = ["home", "courses", "hub", "events", "careers", "coaching", "search"] as const;
 export type PhotoPage = (typeof PHOTO_PAGES)[number];
@@ -414,6 +416,24 @@ export const COLLECTIONS = {
       { key: "creditUrl", label: "Photo source link", type: "url" },
     ],
   },
+  links: {
+    title: "Contact and social links",
+    description: "The links in the site footer: Instagram, WhatsApp, Facebook, TikTok, YouTube, LinkedIn or any other page. Add, remove or reorder them here.",
+    singular: "link",
+    plural: "links",
+    labelField: "label",
+    fields: [
+      {
+        key: "platform",
+        label: "Type",
+        type: "select",
+        required: true,
+        options: SOCIAL_PLATFORMS.map((p) => ({ value: p, label: p[0].toUpperCase() + p.slice(1) })),
+      },
+      { key: "label", label: "Text shown (for example @peakperformers.co)", type: "text", required: true },
+      { key: "url", label: "Link (for WhatsApp: https://wa.me/20 followed by the number without the first 0)", type: "url", required: true },
+    ],
+  },
 } satisfies Record<string, CollectionSpec>;
 
 export type CollectionName = keyof typeof COLLECTIONS;
@@ -459,6 +479,8 @@ export function defaultItems(name: CollectionName): Item[] {
       return seedBranchDetails.map((d) => ({ ...d }));
     case "photos":
       return PHOTO_PAGES.map((page) => ({ id: page, page, ...DEFAULT_PHOTOS[page] }));
+    case "links":
+      return [{ id: "instagram", platform: "instagram", label: "@peakperformers.co", url: INSTAGRAM_URL }];
   }
 }
 

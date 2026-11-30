@@ -90,3 +90,18 @@ export async function withPasswordSlot<T>(fn: () => Promise<T>): Promise<T | nul
     else shared.running--;
   }
 }
+
+/**
+ * Takes a count from the limiter that fits where the site runs: this server's memory on a single server, the
+ * database on Cloudflare (many servers). Returns a function that gives the count back.
+ */
+export async function takeLimit(checks: Check[]): Promise<{ ok: boolean; release: () => Promise<void> }> {
+  const { onWorkers } = await import("./runtime");
+  if (onWorkers()) {
+    const { takeShared, releaseShared } = await import("./rate-limit-db");
+    const ok = await takeShared(checks);
+    return { ok, release: () => releaseShared(checks) };
+  }
+  const ok = limiter().take(checks);
+  return { ok, release: async () => limiter().release(checks) };
+}

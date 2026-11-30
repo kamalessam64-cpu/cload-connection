@@ -7,7 +7,7 @@ import { endSession, getCurrentUser, startSession } from "@/lib/auth";
 import { hashPassword, validatePassword, verifyPassword } from "@/lib/auth-core";
 import { clientIp } from "@/lib/client-ip";
 import { attemptLogin } from "@/lib/login";
-import { limiter, RULES } from "@/lib/rate-limit";
+import { RULES, takeLimit } from "@/lib/rate-limit";
 import { safeLocale, safeNext } from "@/lib/safe-redirect";
 import { cleanPhone, text } from "@/lib/people";
 import { sendMail } from "@/lib/mailer";
@@ -43,7 +43,7 @@ export async function signupAction(_prev: AuthState, form: FormData): Promise<Au
   if (!jobTitle) return { error: "job", values };
   if (!validatePassword(password)) return { error: "weak", values };
   if (!form.get("consent")) return { error: "consent", values };
-  if (!limiter().take([[`signup-ip:${clientIp(await headers())}`, RULES.signupIp], ["signup-site", RULES.signupSite]])) return { error: "busy", values };
+  if (!(await takeLimit([[`signup-ip:${clientIp(await headers())}`, RULES.signupIp], ["signup-site", RULES.signupSite]])).ok) return { error: "busy", values };
   if (await getUserByEmail(email)) return { error: "exists", values };
   const user = await createUser({ email, name: text(name, 120), phone, jobTitle, newsOk: Boolean(form.get("newsOk")), passwordHash: await hashPassword(password), role: "student" });
   await startSession(user.id);
@@ -64,7 +64,7 @@ export type ForgotState = { sent?: boolean; error?: "email" | "busy" };
 export async function requestResetAction(_prev: ForgotState, form: FormData): Promise<ForgotState> {
   const email = String(form.get("email") ?? "").trim();
   if (!EMAIL.test(email)) return { error: "email" };
-  if (!limiter().take([[`reset-ip:${clientIp(await headers())}`, RULES.resetIp], ["reset-site", RULES.resetSite]])) return { error: "busy" };
+  if (!(await takeLimit([[`reset-ip:${clientIp(await headers())}`, RULES.resetIp], ["reset-site", RULES.resetSite]])).ok) return { error: "busy" };
   const user = await getUserByEmail(email);
   if (user) {
     const token = await createResetToken(user.id);

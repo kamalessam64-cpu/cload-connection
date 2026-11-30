@@ -342,6 +342,16 @@ const SCHEMA = [
     json TEXT NOT NULL,
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   )`,
+  // rate limits that must hold across Cloudflare's many servers (sign-in, sign-up, password reset)
+  `CREATE TABLE IF NOT EXISTS rate_hits (
+    key TEXT NOT NULL,
+    at INTEGER NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_rate_hits ON rate_hits(key, at)`,
+  `CREATE TABLE IF NOT EXISTS peak_meta (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+  )`,
 ];
 
 /** Columns added after the first release. SQLite has no ADD COLUMN IF NOT EXISTS, so a duplicate is ignored. */
@@ -369,6 +379,31 @@ const ADD_COLUMNS = [
 type Holder = { client?: Client; ready?: Promise<void> };
 const holder: Holder = ((globalThis as unknown as { __peakDb?: Holder }).__peakDb ??= {});
 
+/** Changes whenever a table or column is added, so the schema is only (re)applied after an update. */
+const SCHEMA_VERSION = `${SCHEMA.length}.${ADD_COLUMNS.length}.${SCHEMA.join("").length + ADD_COLUMNS.join("").length}`;
+
+/**
+ * Creates missing tables and columns. On Cloudflare every new server instance starts cold, so a database that is
+ * already up to date is recognised with one quick read instead of some twenty statements.
+ */
+async function prepare(client: Client) {
+  try {
+    const r = await client.execute("SELECT value FROM peak_meta WHERE key = 'schema'");
+    if (r.rows[0]?.value === SCHEMA_VERSION) return;
+  } catch {
+    // no peak_meta table yet: a new database
+  }
+  await client.batch(SCHEMA.map((sql) => ({ sql, args: [] })), "write");
+  for (const sql of ADD_COLUMNS) {
+    try {
+      await client.execute(sql);
+    } catch (e) {
+      if (!(e instanceof Error && /duplicate column/i.test(e.message))) throw e;
+    }
+  }
+  await client.execute({ sql: "INSERT INTO peak_meta (key, value) VALUES ('schema', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", args: [SCHEMA_VERSION] });
+}
+
 export function dbUrl(): string {
   return process.env.PEAK_DB_URL ?? process.env.TURSO_DATABASE_URL ?? "file:./data/peak.db";
 }
@@ -379,15 +414,7 @@ export async function db(): Promise<Client> {
     if (url.startsWith("file:")) mkdirSync(dirname(url.slice("file:".length)), { recursive: true });
     holder.client = createClient({ url, authToken: process.env.TURSO_AUTH_TOKEN });
     const client = holder.client;
-    holder.ready = client.batch(SCHEMA.map((sql) => ({ sql, args: [] })), "write").then(async () => {
-      for (const sql of ADD_COLUMNS) {
-        try {
-          await client.execute(sql);
-        } catch (e) {
-          if (!(e instanceof Error && /duplicate column/i.test(e.message))) throw e;
-        }
-      }
-    }).catch((e) => {
+    holder.ready = prepare(client).catch((e) => {
       // forget the failed start, so the next request tries again instead of failing until a restart
       holder.client = undefined;
       holder.ready = undefined;

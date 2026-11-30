@@ -1,7 +1,7 @@
 import { headers } from "next/headers";
 import { verifyPassword } from "./auth-core";
 import { clientIp } from "./client-ip";
-import { limiter, RULES, withPasswordSlot, type Check } from "./rate-limit";
+import { RULES, takeLimit, withPasswordSlot, type Check } from "./rate-limit";
 import { getUserByEmail, type User } from "./repo";
 
 export type LoginResult = { ok: true; user: User } | { ok: false; reason: "invalid" | "busy" };
@@ -20,15 +20,16 @@ export async function attemptLogin(rawEmail: string, password: string, adminOnly
     [`login-pair:${ip}|${email}`, RULES.loginPair],
     [`login-account:${email}`, RULES.loginAccount],
   ];
-  if (!limiter().take(checks)) return { ok: false, reason: "busy" };
+  const slot = await takeLimit(checks);
+  if (!slot.ok) return { ok: false, reason: "busy" };
   const user = await getUserByEmail(email);
   if (!user || (adminOnly && user.role !== "admin")) return { ok: false, reason: "invalid" };
   const ok = await withPasswordSlot(() => verifyPassword(password, user.passwordHash));
   if (ok === null) {
-    limiter().release(checks);
+    await slot.release();
     return { ok: false, reason: "busy" };
   }
   if (!ok) return { ok: false, reason: "invalid" };
-  limiter().release(checks);
+  await slot.release();
   return { ok: true, user };
 }

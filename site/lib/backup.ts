@@ -8,6 +8,8 @@ import { createClient, type Client, type InValue } from "@libsql/client";
 import { ensureBooted } from "./boot";
 import { db, dbUrl } from "./db";
 import { r2Bucket, r2Config } from "./storage";
+import { onWorkers } from "./runtime";
+import { dumpSql, gzip } from "./backup-sql";
 
 /**
  * Nightly database backups to the private R2 bucket (under backups/). A database file is copied with
@@ -17,7 +19,7 @@ import { r2Bucket, r2Config } from "./storage";
  */
 
 export const KEEP = { daily: 30, monthly: 12 } as const;
-type Bucket = Pick<ReturnType<typeof r2Bucket>, "putFile" | "list" | "remove">;
+type Bucket = Pick<ReturnType<typeof r2Bucket>, "putFile" | "list" | "remove"> & Partial<Pick<ReturnType<typeof r2Bucket>, "putBytes">>;
 export type BackupResult = { ok: true; key: string; size: number; removed: string[] } | { ok: false; error: string };
 
 async function run(sql: string, args: InValue[] = []) {
@@ -124,6 +126,7 @@ export function backupBucket(): Bucket | null {
 export async function runBackup(now = new Date(), bucket: Bucket | null = backupBucket()): Promise<BackupResult> {
   if (!bucket) return { ok: false, error: "Backups are off: the R2 variables are not set." };
   const { day } = cairoNow(now);
+  if (onWorkers()) return runSqlBackup(day, bucket);
   const key = `backups/daily/peak-${day}.db.gz`;
   let file: BackupFile | undefined;
   try {
@@ -141,6 +144,26 @@ export async function runBackup(now = new Date(), bucket: Bucket | null = backup
     return { ok: false, error };
   } finally {
     await file?.discard();
+  }
+}
+
+/** The Cloudflare Workers backup: no disk there, so the copy is an SQL file built in memory. */
+async function runSqlBackup(day: string, bucket: Bucket): Promise<BackupResult> {
+  const key = `backups/daily/peak-${day}.sql.gz`;
+  try {
+    if (!bucket.putBytes) throw new Error("This bucket cannot take in-memory uploads");
+    await ensureBooted();
+    const gz = await gzip(await dumpSql(await db()));
+    await bucket.putBytes(key, gz, "application/gzip");
+    if (day.endsWith("-01")) await bucket.putBytes(`backups/monthly/peak-${day.slice(0, 7)}.sql.gz`, gz, "application/gzip");
+    const removed = toPrune((await bucket.list("backups/")).map((o) => o.key));
+    for (const k of removed) await bucket.remove(k);
+    await record(true, key, gz.length);
+    return { ok: true, key, size: gz.length, removed };
+  } catch (e) {
+    const error = e instanceof Error ? e.message : String(e);
+    await record(false, key, 0, error).catch(() => {});
+    return { ok: false, error };
   }
 }
 

@@ -6,6 +6,7 @@ import { join, resolve } from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { AwsClient } from "aws4fetch";
+import { onWorkers } from "./runtime";
 
 /**
  * File storage behind one small interface. Local disk in development (and when no bucket is set);
@@ -13,7 +14,8 @@ import { AwsClient } from "aws4fetch";
  * which matters for video, and private files are handed out as short-lived signed links.
  */
 export type Range = { start: number; end: number };
-export type PutOptions = { ext?: string; maxBytes: number; contentType?: string };
+/** length: the exact size when it is known up front (from Content-Length); lets R2 receive the file as it streams in. */
+export type PutOptions = { ext?: string; maxBytes: number; contentType?: string; length?: number };
 
 export interface FileStore {
   readonly kind: "local" | "r2";
@@ -25,8 +27,8 @@ export interface FileStore {
   signedUrl(key: string, opts?: { seconds?: number; contentType?: string; download?: string }): Promise<string | null>;
 }
 
-const KEY = /^[a-f0-9-]{36}(\.[a-z0-9]{1,8})?$/;
-const cleanExt = (ext?: string) => (ext && /^\.[a-z0-9]{1,8}$/i.test(ext) ? ext.toLowerCase() : "");
+export const KEY = /^[a-f0-9-]{36}(\.[a-z0-9]{1,8})?$/;
+export const cleanExt = (ext?: string) => (ext && /^\.[a-z0-9]{1,8}$/i.test(ext) ? ext.toLowerCase() : "");
 
 /** Counts bytes while copying and stops the copy once the limit is passed. */
 function limiter(maxBytes: number, onSize: (n: number) => void) {
@@ -119,6 +121,31 @@ export function r2Bucket(cfg: R2Config) {
       );
       return size;
     },
+    /** Uploads a stream whose exact length is known, without a temporary file (works on Cloudflare Workers). */
+    async putStream(path: string, body: ReadableStream<Uint8Array>, length: number, contentType = "application/octet-stream") {
+      await check(
+        await aws.fetch(url(path), {
+          method: "PUT",
+          body,
+          headers: { "content-length": String(length), "content-type": contentType, "x-amz-content-sha256": "UNSIGNED-PAYLOAD" },
+          duplex: "half",
+        } as RequestInit),
+        "upload",
+      );
+      return length;
+    },
+    async putBytes(path: string, bytes: Uint8Array, contentType = "application/octet-stream") {
+      await check(await aws.fetch(url(path), { method: "PUT", body: bytes as unknown as BodyInit, headers: { "content-type": contentType } }), "upload");
+      return bytes.length;
+    },
+    /** A link the browser can upload one file to directly (big videos skip the site, which caps request size). */
+    async signedPutUrl(path: string, seconds: number, contentType: string): Promise<string> {
+      const u = new URL(url(path));
+      u.searchParams.set("X-Amz-Expires", String(seconds));
+      void contentType; // not signed, so the browser's own type label never breaks the upload; checked on completion instead
+      const signed = await aws.sign(u.toString(), { method: "PUT", aws: { signQuery: true } });
+      return signed.url;
+    },
     async head(path: string): Promise<number> {
       const res = await check(await aws.fetch(url(path), { method: "HEAD" }), "lookup");
       return Number(res.headers.get("content-length") ?? 0);
@@ -160,9 +187,27 @@ export function r2Storage(cfg: R2Config): FileStore {
     kind: "r2",
     async put(source, opts) {
       const key = `${randomUUID()}${cleanExt(opts.ext)}`;
+      let size = 0;
+      if (opts.length !== undefined) {
+        // known length: stream straight through (the limiter still stops anything larger than allowed)
+        if (opts.length > opts.maxBytes) throw new Error("File is too large");
+        const limited = source.pipe(limiter(Math.min(opts.maxBytes, opts.length), (n) => (size = n)));
+        await bucket.putStream(key, Readable.toWeb(limited) as ReadableStream<Uint8Array>, opts.length, opts.contentType);
+        return { key, size: opts.length };
+      }
+      if (onWorkers()) {
+        // no disk on Workers: gather the file in memory (Cloudflare caps request bodies at 100 MB anyway)
+        const parts: Buffer[] = [];
+        for await (const chunk of source) {
+          size += chunk.length;
+          if (size > opts.maxBytes) throw new Error("File is too large");
+          parts.push(Buffer.from(chunk));
+        }
+        await bucket.putBytes(key, Buffer.concat(parts), opts.contentType);
+        return { key, size };
+      }
       // stream to a temporary file first: the size limit is enforced and R2 gets an exact length
       const tmp = join(tmpdir(), `peak-up-${key}`);
-      let size = 0;
       try {
         await pipeline(source, limiter(opts.maxBytes, (n) => (size = n)), createWriteStream(tmp));
         await bucket.putFile(key, tmp, opts.contentType);
@@ -200,6 +245,7 @@ let chosen: FileStore | undefined;
 export function files(): FileStore {
   if (!chosen) {
     const cfg = r2Config();
+    if (!cfg && onWorkers()) throw new Error("File storage is not set up: add the R2_* secrets in Cloudflare (see DEPLOY-cloudflare.md).");
     chosen = cfg ? r2Storage(cfg) : localStorage;
   }
   return chosen;

@@ -10,7 +10,7 @@ const dir = mkdtempSync(join(tmpdir(), "peak-checkin-"));
 process.env.PEAK_DB_URL = "file:" + join(dir, "test.db").replace(/\\/g, "/");
 process.env.UPLOAD_DIR = join(dir, "uploads");
 const repo = await import("@/lib/checkins-repo");
-const { storePrivatePhoto } = await import("@/lib/photos");
+const { storePrivatePhoto, stripImageMetadata } = await import("@/lib/photos");
 const { getMedia } = await import("@/lib/repo");
 const { files } = await import("@/lib/storage");
 
@@ -48,7 +48,7 @@ describe("check-in rules", () => {
 });
 
 describe("photos and storage", () => {
-  test("photos are re-encoded without hidden data, and only the owner's check-in holds them", async () => {
+  test("photos are stored without hidden data, and only the owner's check-in holds them", async () => {
     const jpeg = await sharp({ create: { width: 3000, height: 2000, channels: 3, background: "#888" } })
       .jpeg()
       .withMetadata({ exif: { IFD0: { Make: "PhoneCo", Artist: "Someone" } } })
@@ -56,12 +56,22 @@ describe("photos and storage", () => {
     expect((await sharp(jpeg).metadata()).exif).toBeTruthy();
     const stored = (await storePrivatePhoto(new Uint8Array(jpeg), 31, "front"))!;
     const media = (await getMedia(stored.mediaId))!;
-    expect(media).toMatchObject({ kind: "checkin", mime: "image/webp" });
+    // the browser shrinks photos before sending; the server keeps the picture and drops its hidden data
+    expect(media).toMatchObject({ kind: "checkin", mime: "image/jpeg" });
     const chunks: Buffer[] = [];
     for await (const c of (await files().open(media.storageKey)).stream) chunks.push(c as Buffer);
     const meta = await sharp(Buffer.concat(chunks)).metadata();
-    expect(meta.width).toBe(1600);
+    expect(meta.width).toBe(3000);
     expect(meta.exif).toBeUndefined();
+    // PNG text chunks and WebP EXIF are dropped too
+    const png = await sharp({ create: { width: 20, height: 10, channels: 3, background: "#123" } }).png().withMetadata({ exif: { IFD0: { Artist: "Someone" } } }).toBuffer();
+    const webp = await sharp({ create: { width: 20, height: 10, channels: 3, background: "#123" } }).webp().withMetadata({ exif: { IFD0: { Artist: "Someone" } } }).toBuffer();
+    for (const img of [png, webp]) {
+      const clean = stripImageMetadata(new Uint8Array(img))!;
+      const m = await sharp(Buffer.from(clean.bytes)).metadata();
+      expect(m.width).toBe(20);
+      expect(m.exif).toBeUndefined();
+    }
     expect(await storePrivatePhoto(new TextEncoder().encode("not an image"), 31, "x")).toBeNull();
 
     const week = "2026-10-19";
