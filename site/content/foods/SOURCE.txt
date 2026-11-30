@@ -1,0 +1,8 @@
+Food data: U.S. Department of Agriculture, Agricultural Research Service.
+FoodData Central, SR Legacy (April 2018). https://fdc.nal.usda.gov/
+FoodData Central data are in the public domain (CC0 1.0).
+
+usda-sr.json keeps, per 100 g: energy (kcal), protein, carbohydrate, fat and fiber (g),
+plus up to four household portions. Pork, alcohol, baby foods and test materials are left out.
+Built with a script from the official CSV download; values are not edited.
+common.json adds Arabic names for everyday foods so they can be searched in Arabic.

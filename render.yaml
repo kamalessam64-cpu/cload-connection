@@ -1,0 +1,57 @@
+# Render Blueprint for the Peak Performers site (free web service).
+# The database lives on Turso and uploaded files on R2 (or any S3-compatible storage), because a free
+# Render service starts on a fresh disk after every deploy or restart. See site/DEPLOY.md.
+services:
+  - type: web
+    name: peak-performers
+    runtime: node
+    plan: free
+    # closest Render region to Egypt; create the Turso database in Frankfurt too
+    region: frankfurt
+    rootDir: site
+    # the free plan builds with about 512 MB of memory: no type check (done before every commit) and a capped heap
+    buildCommand: npm ci && SKIP_BUILD_TYPECHECK=1 NODE_OPTIONS=--max-old-space-size=400 npm run build
+    startCommand: npm start
+    # no health check path: on the free plan's 0.1 CPU a burst of page requests delays it, and Render then
+    # restarts a busy but healthy server; without it Render only checks that the port is open
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: 24.20.0
+      # Render sits behind Cloudflare, which always overwrites this header, so visitors cannot fake their address
+      - key: CLIENT_IP_HEADER
+        value: cf-connecting-ip
+      # signs everyone's sign-in; Render creates a random one
+      - key: AUTH_SECRET
+        generateValue: true
+      # entered by the owner in the Render dashboard, never in code
+      # unlocks the exams of the recorded courses; copy it from .env.local on your laptop
+      - key: EXAMS_KEY
+        sync: false
+      - key: TURSO_DATABASE_URL
+        sync: false
+      - key: TURSO_AUTH_TOKEN
+        sync: false
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      # the public address, for example https://peak-performers.onrender.com (used in emails and search results)
+      - key: NEXT_PUBLIC_SITE_URL
+        sync: false
+      # optional: inquiry notifications and emails
+      - key: OWNER_EMAIL
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: MAIL_FROM
+        sync: false
+      # optional: file storage for uploads (Cloudflare R2, or another S3-compatible service with R2_ENDPOINT/R2_REGION)
+      - key: R2_ACCOUNT_ID
+        sync: false
+      - key: R2_ACCESS_KEY_ID
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY
+        sync: false
+      - key: R2_BUCKET
+        sync: false
