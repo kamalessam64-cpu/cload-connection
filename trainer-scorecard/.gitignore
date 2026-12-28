@@ -1,0 +1,4 @@
+# Real trainer data and generated files must never be committed.
+data/
+output/
+__pycache__/

@@ -1,0 +1,14 @@
+{
+  "default": {
+    "active_clients": 12,
+    "sessions": 130,
+    "assessments": 20,
+    "conversion": 25,
+    "renewal": 70,
+    "package_size": 24,
+    "session_price": null,
+    "work_hours": 45,
+    "posts": 8
+  },
+  "by_type": {}
+}
