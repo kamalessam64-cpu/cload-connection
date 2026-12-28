@@ -1,0 +1,12 @@
+{
+  "default": {
+    "conversion": 25,
+    "renewal": 70
+  },
+  "by_type": {
+    "Full-time PT": { "sales": 20000, "sessions": 100, "wow": 30 },
+    "2*2 PT": { "sales": 10000, "sessions": 50, "wow": 15 },
+    "Floor trainer": { "start": 60, "train": 30, "track": 10 },
+    "GX trainer": { "gx_occupancy": 40 }
+  }
+}
