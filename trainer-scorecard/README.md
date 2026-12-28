@@ -21,10 +21,16 @@ python3 scorecard.py sample/sample_weekly.csv
 
 On Windows, use `py` instead of `python3`. The files appear in `output/<last day>_<weeks>w/`.
 
+It fits beside the FT Manager app rather than replacing it. The app keeps month-to-date numbers,
+forecasts and reports. This adds rates over time, one focus, and a separate Arabic message per trainer.
+Trainer types and measure names match the app.
+
 ## Use it every week
 
-1. Copy `sample/template.csv` to `data/weekly.csv`.
-2. Add one row per trainer per week. Keep the old rows, because the scorecard compares periods.
+1. Copy `sample/template.csv` to `data/weekly.csv`, and `targets.sample.json` to `data/targets.json`.
+   Put your real targets in the copy.
+2. Add one row per trainer per week, with **that week's numbers only, not month-to-date**.
+   Keep the old rows, because the scorecard compares periods.
 3. In Excel, format `week_start` as `yyyy-mm-dd` and save as **CSV UTF-8**.
 4. Run `python3 scorecard.py data/weekly.csv`.
 
@@ -33,46 +39,48 @@ Use `--weeks 1` for the last week only.
 
 ## Columns
 
-Leave a cell blank if you don't know the number. Blank means "not recorded"; `0` means zero.
+Only the first three are required. Leave a cell blank if you don't know the number, and delete
+columns you don't track. Blank means "not recorded"; `0` means zero.
 
 | Column | Meaning |
 |---|---|
 | `week_start` | First day of the week, such as `2026-12-20`. Use the same weekday every time |
-| `trainer`, `trainer_type` | Required. The type can be any wording, but spell it the same way each time |
-| `branch`, `level` | الفرع، المستوى الحالي في السلم |
-| `active_clients` | عملاء PT نشطين |
-| `sessions_delivered` | جلسات منفذة |
-| `free_assessments`, `assessments_converted` | تقييمات مجانية، واللي اتحول منها لعملاء. Count a conversion in the week of its assessment |
-| `packages_ended`, `packages_renewed` | باكدجات خلصت، واللي اتجدد منها. Count a renewal in the week the package ended |
-| `packages_sold`, `package_sessions_sold` | باكدجات اتباعت، ومجموع جلساتها |
-| `content_posts` | منشورات محتوى |
-| `session_price`, `trainer_share` | سعر الجلسة للعميل، ونصيب المدرب منها (ريال) |
-| `base_salary` | الراتب الأساسي الشهري (ريال) |
-| `work_hours` | ساعات الشغل في الأسبوع |
+| `trainer` | Name, spelled the same way each week |
+| `trainer_type` | `Full-time PT`, `2*2 PT`, `Extreme trainer`, `Swimming trainer`, `Floor trainer` or `GX trainer` |
+| **PT** | |
+| `sales`, `sessions` | Sales in SAR, sessions delivered |
+| `kickstart` | Number of Kickstarts |
+| `wow_sessions`, `wow_conversions` | WOW sessions, and how many of them became PT clients. Count the conversion in the week of its WOW |
+| `packages_ended`, `packages_renewed` | Packages that ended, and how many of them were renewed. Count the renewal in the week the package ended |
+| `session_price` | Price the client pays per session, SAR |
+| **Floor and GX** | |
+| `start`, `train`, `track` | FT & YOU sessions of each kind |
+| `gx_occupancy` | Average class occupancy for the week, such as `35` for 35% |
+| **Extra** | |
+| `branch`, `level` | Shown under the name |
+| `active_clients`, `packages_sold`, `package_sessions_sold`, `content_posts`, `work_hours` | Shown on the scorecard |
+| `trainer_share`, `base_salary` | SAR per session and per month, for the income estimate |
 
 ## How the numbers work
 
-- **Conversion** = assessments converted ÷ free assessments, using totals for the period.
+- **Conversion** = WOW conversions ÷ WOW sessions, using totals for the period.
 - **Renewal** = packages renewed ÷ packages ended, using totals for the period.
 - **Session price** = average weighted by sessions delivered.
-- **Sessions, assessments and posts** are shown as a monthly pace: weekly average × 4.3.
+- **Counts and sales** are shown as a monthly pace: weekly average × 4.3. The management summary
+  shows the period's totals instead.
 - **Income** is an estimate: base salary + weekly sessions × trainer share × 4.3. It appears only on
   the scorecard, never in the WhatsApp message or the management summary.
 - **Status**: at target, close (80% or more of it), or below. Conversion is not judged under 4
-  assessments, nor renewal under 3 ended packages.
-- **Focus**: the key number (conversion, renewal, price) furthest below its target. If none is below,
-  the furthest of the others.
+  WOW sessions, nor renewal under 3 ended packages.
+- **Focus**: the trainer's main number furthest below its target. Sales are chosen only when the
+  numbers that drive them are at target.
 
 ## Targets
 
-Edit `targets.json`. `null` means no target; session price starts that way. To give one trainer type
-different targets, use the same wording as in `trainer_type`:
-
-```json
-"by_type": {
-  "مدرب صالة": { "active_clients": 4, "sessions": 40 }
-}
-```
+The tool uses `data/targets.json` if it exists. Otherwise it uses the made-up `targets.sample.json`
+and says so. Targets are per month, except `conversion`, `renewal` and `gx_occupancy` (percent),
+`session_price` (SAR), `active_clients`, `package_size`, and `work_hours` (weekly maximum).
+`default` applies to everyone, and `by_type` adds or overrides targets for one trainer type.
 
 ## Tests
 

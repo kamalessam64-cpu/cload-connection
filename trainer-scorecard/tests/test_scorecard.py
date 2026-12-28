@@ -10,20 +10,22 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import scorecard as sc  # noqa: E402
 
-TARGETS = sc.load_targets(ROOT / "targets.json")
+TARGETS = {"default": {"conversion": 25, "renewal": 70, "sales": 30000, "posts": 8},
+           "by_type": {}}
 MONDAY = date(2026, 1, 5)
 
 
 def row(week=0, trainer="Sample A", **changes):
-    base = {
+    base = {c: None for c in sc.COLUMNS}
+    base.update({
         "week_start": MONDAY + timedelta(weeks=week), "trainer": trainer,
-        "trainer_type": "PT", "branch": "", "level": "",
-        "active_clients": 10, "sessions_delivered": 20, "free_assessments": 4,
-        "assessments_converted": 1, "packages_ended": 4, "packages_renewed": 3,
-        "packages_sold": 2, "package_sessions_sold": 36, "content_posts": 2,
-        "session_price": 200.0, "trainer_share": 80.0, "base_salary": 4000.0,
-        "work_hours": 40.0,
-    }
+        "trainer_type": "Full-time PT", "branch": "", "level": "",
+        "sales": 5000.0, "sessions": 20, "kickstart": 1, "wow_sessions": 4,
+        "wow_conversions": 1, "packages_ended": 4, "packages_renewed": 3,
+        "session_price": 200.0, "active_clients": 10, "packages_sold": 2,
+        "package_sessions_sold": 36, "content_posts": 2, "trainer_share": 80.0,
+        "base_salary": 4000.0, "work_hours": 40.0,
+    })
     return {**base, **changes}
 
 
@@ -33,26 +35,33 @@ def cards_for(rows, weeks=4, targets=TARGETS):
 
 class Calculations(unittest.TestCase):
     def test_single_week(self):
-        self.assertEqual(sc.calculate([row()]), {
-            "conversion": 25.0, "renewal": 75.0, "session_price": 200.0,
-            "active_clients": 10, "sessions": 86.0, "assessments": 17.2,
-            "package_size": 18.0, "work_hours": 40.0, "posts": 8.6,
-            "income": 10880.0})  # 4000 + 20 * 80 * 4.3
+        values = {k: v for k, v in sc.calculate([row()]).items() if v is not None}
+        self.assertEqual(values, {
+            "sales": 21500.0, "sessions": 86.0, "conversion": 25.0, "renewal": 75.0,
+            "session_price": 200.0, "wow": 17.2, "kickstart": 4.3,
+            "active_clients": 10, "package_size": 18.0, "work_hours": 40.0,
+            "posts": 8.6, "income": 10880.0})  # 4000 + 20 * 80 * 4.3
+
+    def test_floor_and_gx_numbers(self):
+        values = sc.calculate([row(0, start=10, train=5, track=1, gx_occupancy=30.0),
+                               row(1, start=20, train=5, track=0, gx_occupancy=40.0)])
+        self.assertEqual([values[k] for k in ("start", "train", "track", "gx_occupancy")],
+                         [64.5, 21.5, 2.1, 35.0])
 
     def test_rates_use_totals_not_an_average_of_weekly_rates(self):
         values = sc.calculate([
-            row(0, free_assessments=1, assessments_converted=1),
-            row(1, free_assessments=9, assessments_converted=0)])
+            row(0, wow_sessions=1, wow_conversions=1),
+            row(1, wow_sessions=9, wow_conversions=0)])
         self.assertEqual(values["conversion"], 10.0)
 
     def test_price_is_weighted_by_sessions(self):
-        values = sc.calculate([row(0, session_price=100.0, sessions_delivered=30),
-                               row(1, session_price=200.0, sessions_delivered=10)])
+        values = sc.calculate([row(0, session_price=100.0, sessions=30),
+                               row(1, session_price=200.0, sessions=10)])
         self.assertEqual(values["session_price"], 125.0)
 
     def test_blank_is_not_zero(self):
-        values = sc.calculate([row(0, sessions_delivered=10),
-                               row(1, sessions_delivered=None)])
+        values = sc.calculate([row(0, sessions=10),
+                               row(1, sessions=None)])
         self.assertEqual(values["sessions"], 43.0)
 
     def test_nothing_due_is_no_data(self):
@@ -78,20 +87,26 @@ class Judging(unittest.TestCase):
         self.assertEqual(sc.status_of("work_hours", 50.0, 45, []), "close")
 
     def test_few_cases_are_not_judged_or_chosen_as_focus(self):
-        rows = [row(free_assessments=3, assessments_converted=0,
+        rows = [row(wow_sessions=3, wow_conversions=0,
                     packages_ended=2, packages_renewed=0)]
         card = cards_for(rows)[0][0]
         self.assertEqual(card["status"]["conversion"], "few")
         self.assertEqual(card["status"]["renewal"], "few")
         self.assertNotIn(card["focus"].key, ("conversion", "renewal"))
 
-    def test_focus_prefers_key_numbers_then_the_furthest(self):
-        rows = [row(free_assessments=10, assessments_converted=2,
-                    packages_ended=10, packages_renewed=3, content_posts=0)]
+    def test_focus_order(self):
+        # Furthest main number first, even when sales or an extra is further.
+        rows = [row(wow_sessions=10, wow_conversions=2, packages_ended=10,
+                    packages_renewed=3, sales=0.0, content_posts=0)]
         self.assertEqual(cards_for(rows)[0][0]["focus"].key, "renewal")
+        rows = [row(sales=0.0, content_posts=0)]
+        self.assertEqual(cards_for(rows)[0][0]["focus"].key, "sales")
+        self.assertEqual(cards_for([row(sales=9000.0, content_posts=0)])[0][0]["focus"].key,
+                         "posts")
 
     def test_targets_by_type_override_the_default(self):
-        targets = {"default": {"renewal": 70}, "by_type": {"PT": {"renewal": 80}}}
+        targets = {"default": {"renewal": 70}, "by_type": {
+            "Full-time PT": {"renewal": 80}}}
         card = cards_for([row()], targets=targets)[0][0]
         self.assertEqual(card["targets"]["renewal"], 80)
 
@@ -136,7 +151,7 @@ class Files(unittest.TestCase):
         self.assertEqual(sc.load_rows(self.write({}, delimiter=";"))[0], row())
 
     def test_rejects_bad_input(self):
-        self.assert_rejected("larger than", {"assessments_converted": 5})
+        self.assert_rejected("larger than", {"wow_conversions": 5})
         self.assert_rejected("or neither", {"packages_renewed": None})
         self.assert_rejected("whole number", {"active_clients": "ten"})
         self.assert_rejected("zero or more", {"session_price": "nan"})
@@ -147,6 +162,22 @@ class Files(unittest.TestCase):
         self.assert_rejected("trainer is empty", {"trainer": ""})
         self.assert_rejected("not UTF-8", {"trainer": "مدرب"}, encoding="cp1256")
 
+        self.assert_rejected("must be one of", {"trainer_type": "Floor"})
+
+    def test_optional_columns_can_be_left_out(self):
+        path = self.folder / "short.csv"
+        path.write_text("week_start,trainer,trainer_type,start\n"
+                        "2026-01-05,Sample F,Floor trainer,12\n", encoding="utf-8")
+        card = cards_for(sc.load_rows(path))[0][0]
+        self.assertEqual(card["values"]["start"], 51.6)
+        self.assertIn("START", sc.feedback_message(card, MONDAY, MONDAY))
+
+    def test_rejects_unknown_column(self):
+        path = self.folder / "typo.csv"
+        path.write_text("week_start,trainer,trainer_type,sale\n", encoding="utf-8")
+        with self.assertRaisesRegex(sc.InputError, "Unknown columns: sale"):
+            sc.load_rows(path)
+
     def test_rejects_unknown_target(self):
         path = self.folder / "targets.json"
         path.write_text('{"default": {"renewals": 70}}', encoding="utf-8")
@@ -155,7 +186,8 @@ class Files(unittest.TestCase):
 
     def run_tool(self, csv_file):
         with contextlib.redirect_stdout(io.StringIO()):
-            code = sc.main([str(csv_file), "--out", str(self.folder / "out")])
+            code = sc.main([str(csv_file), "--targets",
+                            str(ROOT / "targets.sample.json"), "--out", str(self.folder / "out")])
         self.assertEqual(code, 0)
         return next((self.folder / "out").iterdir())
 

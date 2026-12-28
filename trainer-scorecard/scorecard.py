@@ -17,38 +17,52 @@ from pathlib import Path
 
 WEEKS_PER_MONTH = 4.3  # same factor as the income formula in the PT analysis
 CLOSE_PERCENT = 80  # at least this share of the target counts as "close"
-MIN_ASSESSMENTS = 4  # below these, a percentage is too thin to judge
+MIN_WOW = 4  # below these, a percentage is too thin to judge
 MIN_RENEWALS_DUE = 3
 
 TEXT_COLUMNS = ["week_start", "trainer", "trainer_type", "branch", "level"]
 COUNT_COLUMNS = [
-    "active_clients", "sessions_delivered", "free_assessments",
-    "assessments_converted", "packages_ended", "packages_renewed",
-    "packages_sold", "package_sessions_sold", "content_posts",
+    "sessions", "kickstart", "wow_sessions", "wow_conversions",
+    "packages_ended", "packages_renewed", "start", "train", "track",
+    "active_clients", "packages_sold", "package_sessions_sold", "content_posts",
 ]
-AMOUNT_COLUMNS = ["session_price", "trainer_share", "base_salary", "work_hours"]
+AMOUNT_COLUMNS = ["sales", "session_price", "gx_occupancy", "trainer_share",
+                  "base_salary", "work_hours"]
 COLUMNS = TEXT_COLUMNS + COUNT_COLUMNS + AMOUNT_COLUMNS
+REQUIRED_COLUMNS = TEXT_COLUMNS[:3]  # leave out any other column you don't track
 
 # (part, whole): both filled or both blank, and part can't exceed whole.
 PAIRS = [
-    ("assessments_converted", "free_assessments"),
+    ("wow_conversions", "wow_sessions"),
     ("packages_renewed", "packages_ended"),
 ]
 
 Metric = namedtuple("Metric", "key label unit action")
 METRICS = [
-    Metric("conversion", "تحويل التقييمات لعملاء", "%",
-           "سؤال كل عضو في التقييم عن هدفه بالأرقام، وعرض باكدج مناسب ليه في نفس الجلسة"),
+    Metric("sales", "المبيعات (معدل شهري)", " ريال",
+           "متابعة العملاء المحتملين والتجديدات القريبة كل يوم"),
+    Metric("sessions", "جلسات منفذة (معدل شهري)", "",
+           "زيادة جلسات العميل في الأسبوع لما يكون ده مناسب ليه"),
+    Metric("conversion", "تحويل WOW لعملاء PT", "%",
+           "سؤال كل عضو في جلسة الـ WOW عن هدفه بالأرقام، وعرض باكدج مناسب ليه في نفس الجلسة"),
     Metric("renewal", "نسبة التجديد", "%",
            "جلسة مراجعة مع كل عميل قبل نهاية باكدجه بأسبوعين، وقياسات كل 4 أسابيع"),
     Metric("session_price", "سعر الجلسة للعميل", " ريال",
            "عرض باكدج متخصص بقياسات ومتابعة بدل بيع جلسات منفردة"),
+    Metric("wow", "جلسات WOW (معدل شهري)", "",
+           "حجز جلسات WOW أكتر للأعضاء الجدد كل أسبوع"),
+    Metric("kickstart", "Kickstart (معدل شهري)", "",
+           "عرض Kickstart على كل عضو جديد مناسب ليه"),
+    Metric("start", "FT & YOU START (معدل شهري)", "",
+           "التواصل مع كل عضو جديد لحجز جلسة START"),
+    Metric("train", "FT & YOU TRAIN (معدل شهري)", "",
+           "متابعة الأعضاء اللي خلصوا START لحجز جلسة TRAIN"),
+    Metric("track", "FT & YOU TRACK (معدل شهري)", "",
+           "متابعة الأعضاء اللي خلصوا TRAIN لحجز جلسة TRACK"),
+    Metric("gx_occupancy", "إشغال الكلاسات", "%",
+           "تذكير الأعضاء بمواعيد الكلاسات ومراجعة المواعيد الأقل حضورًا"),
     Metric("active_clients", "عملاء PT نشطين", "",
            "عرض التدريب الثنائي على العملاء الحاليين"),
-    Metric("sessions", "جلسات منفذة (معدل شهري)", "",
-           "زيادة جلسات العميل في الأسبوع لما يكون ده مناسب ليه"),
-    Metric("assessments", "تقييمات مجانية (معدل شهري)", "",
-           "زيادة التقييمات المجانية للأعضاء الجدد كل أسبوع"),
     Metric("package_size", "متوسط حجم الباكدج (جلسات)", "",
            "عرض الباكدجات الأطول على العملاء اللي أهدافهم محتاجة وقت"),
     Metric("work_hours", "ساعات الشغل أسبوعيًا (حد أقصى)", "",
@@ -57,8 +71,21 @@ METRICS = [
            "نشر محتوى ثابت كل أسبوع، بعد موافقة النادي على التصوير"),
     Metric("income", "الدخل الشهري التقديري", " ريال", ""),
 ]
-KEY_METRICS = METRICS[:3]
-TARGET_KEYS = {m.key for m in METRICS if m.key != "income"}
+BY_KEY = {m.key: m for m in METRICS}
+TARGET_KEYS = BY_KEY.keys() - {"income"}
+
+# The numbers each kind of trainer is measured on. Role names match FT Manager.
+PT_MAIN = ["sales", "sessions", "conversion", "renewal", "session_price", "wow",
+           "kickstart"]
+FT_YOU = ["start", "train", "track"]
+MAIN_KEYS = {
+    "Full-time PT": PT_MAIN,
+    "2*2 PT": PT_MAIN,
+    "Extreme trainer": PT_MAIN,
+    "Swimming trainer": PT_MAIN,
+    "Floor trainer": FT_YOU,
+    "GX trainer": ["gx_occupancy", *FT_YOU],
+}
 
 STATUS_LABELS = {
     "met": "✅ وصل للهدف",
@@ -103,9 +130,12 @@ def load_rows(path):
     delimiter = ";" if first_line.count(";") > first_line.count(",") else ","
     reader = csv.DictReader(io.StringIO(text, newline=""), delimiter=delimiter)
     reader.fieldnames = [(name or "").strip() for name in reader.fieldnames or []]
-    missing = [c for c in COLUMNS if c not in reader.fieldnames]
+    missing = [c for c in REQUIRED_COLUMNS if c not in reader.fieldnames]
     if missing:
         raise InputError(f"Missing columns: {', '.join(missing)}")
+    unknown = [c for c in reader.fieldnames if c and c not in COLUMNS]
+    if unknown:
+        raise InputError(f"Unknown columns: {', '.join(unknown)}")
 
     rows, seen = [], set()
     for raw in reader:
@@ -114,10 +144,13 @@ def load_rows(path):
             raise InputError(f"{where}: more values than columns")
         if not any((value or "").strip() for value in raw.values()):
             continue
-        row = {c: " ".join((raw[c] or "").split()) for c in TEXT_COLUMNS}
+        row = {c: " ".join((raw.get(c) or "").split()) for c in TEXT_COLUMNS}
         for column in ("trainer", "trainer_type"):
             if not row[column]:
                 raise InputError(f"{where}: {column} is empty")
+        if row["trainer_type"] not in MAIN_KEYS:
+            raise InputError(f"{where}: trainer_type '{row['trainer_type']}' must be "
+                             f"one of: {', '.join(MAIN_KEYS)}")
         try:
             row["week_start"] = date.fromisoformat(row["week_start"])
         except ValueError:
@@ -126,7 +159,7 @@ def load_rows(path):
                 f"'{row['week_start']}'. Excel may have changed it: format the "
                 "column as yyyy-mm-dd before saving.") from None
         for column in COUNT_COLUMNS + AMOUNT_COLUMNS:
-            row[column] = parse_number(raw[column], column, where)
+            row[column] = parse_number(raw.get(column), column, where)
         for part, whole in PAIRS:
             if (row[part] is None) != (row[whole] is None):
                 raise InputError(f"{where}: fill both {part} and {whole}, or neither")
@@ -160,6 +193,9 @@ def load_targets(path):
             or not isinstance(data.get("by_type", {}), dict)):
         raise InputError(f"{path} needs a 'default' section and an optional 'by_type'")
     data.setdefault("by_type", {})
+    unknown = data["by_type"].keys() - MAIN_KEYS.keys()
+    if unknown:
+        raise InputError(f"{path}: unknown trainer types: {', '.join(sorted(unknown))}")
     for name, section in [("default", data["default"]), *data["by_type"].items()]:
         if not isinstance(section, dict):
             raise InputError(f"{path}, {name}: expected a list of targets in {{ }}")
@@ -206,8 +242,8 @@ def percent(value):
 
 def average_price(rows):
     """Average weighted by sessions, so a busy week counts for more."""
-    pairs = [(r["session_price"], r["sessions_delivered"]) for r in rows
-             if r["session_price"] is not None and r["sessions_delivered"] is not None]
+    pairs = [(r["session_price"], r["sessions"]) for r in rows
+             if r["session_price"] is not None and r["sessions"] is not None]
     sessions = sum(s for _, s in pairs)
     if sessions:
         return sum(p * s for p, s in pairs) / sessions
@@ -216,8 +252,8 @@ def average_price(rows):
 
 def monthly_income(rows):
     base = latest(rows, "base_salary")
-    commission = mean([r["sessions_delivered"] * r["trainer_share"] for r in rows
-                       if r["sessions_delivered"] is not None
+    commission = mean([r["sessions"] * r["trainer_share"] for r in rows
+                       if r["sessions"] is not None
                        and r["trainer_share"] is not None])
     if base is None or commission is None:
         return None
@@ -227,12 +263,18 @@ def monthly_income(rows):
 def calculate(rows):
     """All metrics for one trainer's rows (oldest first), rounded to 1 decimal."""
     values = {
-        "conversion": percent(ratio(rows, "assessments_converted", "free_assessments")),
+        "sales": monthly_pace(rows, "sales"),
+        "sessions": monthly_pace(rows, "sessions"),
+        "conversion": percent(ratio(rows, "wow_conversions", "wow_sessions")),
         "renewal": percent(ratio(rows, "packages_renewed", "packages_ended")),
         "session_price": average_price(rows),
+        "wow": monthly_pace(rows, "wow_sessions"),
+        "kickstart": monthly_pace(rows, "kickstart"),
+        "start": monthly_pace(rows, "start"),
+        "train": monthly_pace(rows, "train"),
+        "track": monthly_pace(rows, "track"),
+        "gx_occupancy": mean(recorded(rows, "gx_occupancy")),
         "active_clients": latest(rows, "active_clients"),
-        "sessions": monthly_pace(rows, "sessions_delivered"),
-        "assessments": monthly_pace(rows, "free_assessments"),
         "package_size": ratio(rows, "package_sessions_sold", "packages_sold"),
         "work_hours": mean(recorded(rows, "work_hours")),
         "posts": monthly_pace(rows, "content_posts"),
@@ -253,7 +295,7 @@ def status_of(key, value, target, rows):
         return "no_data"
     if target is None:
         return "no_target"
-    if key == "conversion" and sum(recorded(rows, "free_assessments")) < MIN_ASSESSMENTS:
+    if key == "conversion" and sum(recorded(rows, "wow_sessions")) < MIN_WOW:
         return "few"
     if key == "renewal" and sum(recorded(rows, "packages_ended")) < MIN_RENEWALS_DUE:
         return "few"
@@ -264,12 +306,17 @@ def status_of(key, value, target, rows):
 
 
 def pick_focus(card):
-    """The one number to work on: furthest from target, key numbers first."""
-    for group in (KEY_METRICS, METRICS[3:]):
-        behind = [m for m in group if card["status"][m.key] in ("close", "below")]
+    """The one number to work on: furthest from target.
+
+    Sales come second, because they follow from the other main numbers.
+    """
+    main = [k for k in card["main"] if k != "sales"]
+    others = [m.key for m in METRICS if m.key not in card["main"]]
+    for group in (main, ["sales"], others):
+        behind = [k for k in group if card["status"][k] in ("close", "below")]
         if behind:
-            return min(behind, key=lambda m: target_percent(
-                m.key, card["values"][m.key], card["targets"][m.key]))
+            return BY_KEY[min(behind, key=lambda k: target_percent(
+                k, card["values"][k], card["targets"][k]))]
     return None
 
 
@@ -297,7 +344,7 @@ def build_cards(rows, targets, weeks):
         goals = {**targets["default"], **targets["by_type"].get(kind, {})}
         values = calculate(current)
         card = {
-            "name": name, "type": kind, "rows": current, "values": values,
+            "name": name, "type": kind, "main": MAIN_KEYS[kind], "rows": current, "values": values,
             "branch": current[-1]["branch"], "level": current[-1]["level"],
             "previous": calculate(previous) if previous else {},
             "targets": {m.key: goals.get(m.key) for m in METRICS},
@@ -307,7 +354,8 @@ def build_cards(rows, targets, weeks):
                                            current) for m in METRICS}
         card["focus"] = pick_focus(card)
         cards.append(card)
-    cards.sort(key=lambda c: (c["type"], c["name"]))
+    order = list(MAIN_KEYS)
+    cards.sort(key=lambda c: (order.index(c["type"]), c["name"]))
     return cards, sorted(absent), start, last_week + timedelta(days=6)
 
 
@@ -336,7 +384,7 @@ def period_text(start, end):
 def feedback_message(card, start, end):
     lines = [f"السلام عليكم كابتن {card['name']} 👋",
              f"دي أرقامك {period_text(start, end)}:", ""]
-    for metric in KEY_METRICS:
+    for metric in (BY_KEY[key] for key in card["main"]):
         value = card["values"][metric.key]
         if value is None:
             continue
@@ -372,28 +420,38 @@ def feedback_message(card, start, end):
     return "\n".join(lines) + "\n"
 
 
-def group_line(rows):
+def group_line(rows, main):
+    """Period totals for counts and SAR, plus the rates."""
     values = calculate(rows)
-    sessions = sum(recorded(rows, "sessions_delivered"))
-    return (f"جلسات {show(sessions)} | تحويل {show(values['conversion'], '%')} | "
-            f"تجديد {show(values['renewal'], '%')} | "
-            f"سعر الجلسة {show(values['session_price'], ' ريال')}")
+    parts = []
+    for column, label in (("sales", "مبيعات"), ("sessions", "جلسات"),
+                          ("wow_sessions", "WOW"), ("kickstart", "Kickstart"),
+                          ("start", "START"), ("train", "TRAIN"), ("track", "TRACK")):
+        numbers = recorded(rows, column)
+        if numbers and column.removesuffix("_sessions") in main:
+            unit = " ريال" if column == "sales" else ""
+            parts.append(f"{label} {show(sum(numbers), unit)}")
+    for key, label in (("conversion", "تحويل"), ("renewal", "تجديد"),
+                       ("session_price", "سعر الجلسة"), ("gx_occupancy", "إشغال")):
+        if key in main and values[key] is not None:
+            parts.append(f"{label} {show(values[key], BY_KEY[key].unit)}")
+    return " | ".join(parts) or "مفيش بيانات"
 
 
 def management_summary(cards, absent, start, end):
     """Totals per trainer type, then a line per trainer. Income is left out."""
     everyone = [row for card in cards for row in card["rows"]]
     lines = ["*ملخص أداء المدربين*", period_text(start, end), "",
-             f"*الفريق كله ({len(cards)})*", group_line(everyone)]
+             f"*الفريق كله ({len(cards)})*", group_line(everyone, BY_KEY)]
     for kind in dict.fromkeys(card["type"] for card in cards):
         group = [card for card in cards if card["type"] == kind]
         rows = [row for card in group for row in card["rows"]]
-        lines += ["", f"*{kind} ({len(group)})*", group_line(rows)]
+        lines += ["", f"*{kind} ({len(group)})*", group_line(rows, group[0]["main"])]
         for card in group:
             focus = card["focus"].label if card["focus"] else "الحفاظ على المستوى"
             if not card["focus"] and "met" not in card["status"].values():
                 focus = "استكمال البيانات"
-            lines.append(f"• {card['name']}: {group_line(card['rows'])} | "
+            lines.append(f"• {card['name']}: {group_line(card['rows'], card['main'])} | "
                          f"التركيز: {focus}")
     gaps = [f"{c['name']} (أسابيع: {c['missing_weeks']})" for c in cards if c["missing_weeks"]]
     gaps += [f"{name} (الفترة كلها)" for name in absent]
@@ -426,11 +484,14 @@ th{{background:#f1f4f8}}tr.key td:first-child{{font-weight:bold}}
 def scorecard_html(card, start, end):
     esc = html.escape
     rows = []
-    for metric in METRICS:
+    main = [BY_KEY[key] for key in card["main"]]
+    for metric in main + [m for m in METRICS if m not in main]:
+        if card["values"][metric.key] is None and card["targets"][metric.key] is None:
+            continue  # not tracked for this trainer
         cells = [metric.label, show(card["values"][metric.key], metric.unit),
                  show(card["targets"][metric.key], metric.unit),
                  change(card, metric.key), STATUS_LABELS[card["status"][metric.key]]]
-        css = ' class="key"' if metric in KEY_METRICS else ""
+        css = ' class="key"' if metric in main else ""
         rows.append(f"<tr{css}>" + "".join(f"<td>{esc(c)}</td>" for c in cells) + "</tr>")
     notes = ""
     if card["focus"]:
@@ -477,14 +538,17 @@ def main(argv=None):
     parser.add_argument("csv_file", help="weekly numbers, see sample/")
     parser.add_argument("--weeks", type=positive_int, default=4,
                         help="weeks to cover, ending at the newest in the file (default 4)")
-    parser.add_argument("--targets", default=here / "targets.json")
+    parser.add_argument("--targets",
+                        help="default: data/targets.json, or the sample targets")
     parser.add_argument("--out", default=here / "output")
     args = parser.parse_args(argv)
+    targets_file = args.targets or here / "data" / "targets.json"
+    if not args.targets and not targets_file.exists():
+        targets_file = here / "targets.sample.json"
+        print("Note: using the made-up targets in targets.sample.json")
     try:
         rows = load_rows(args.csv_file)
-        targets = load_targets(args.targets)
-        for kind in targets["by_type"].keys() - {r["trainer_type"] for r in rows}:
-            print(f"Note: targets for '{kind}' match no trainer_type in the file")
+        targets = load_targets(targets_file)
         cards, absent, start, end = build_cards(rows, targets, args.weeks)
         folder = write_outputs(cards, absent, start, end, args.weeks, args.out)
     except (InputError, OSError) as error:
